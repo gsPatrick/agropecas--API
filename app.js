@@ -443,6 +443,13 @@ async function iniciar() {
   }
 
   try {
+    /* conta do Mercado Pago do `.env` → banco, na primeira subida */
+    await require('./src/features/admin/services/admin.plataforma.contas-pagamento.service').importarDoServidor();
+  } catch (erro) {
+    console.error('[pagamento] não consegui importar a conta do servidor:', erro.message);
+  }
+
+  try {
     await promoverAdminsBootstrap();
   } catch (erro) {
     console.error('[admin-bootstrap] falha:', erro.message);

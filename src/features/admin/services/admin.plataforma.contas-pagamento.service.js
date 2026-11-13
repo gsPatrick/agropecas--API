@@ -215,4 +215,53 @@ async function remover(contexto, id) {
   aposMudar();
 }
 
-module.exports = { listar, criar, editar, testar, ativar, remover };
+/**
+ * Traz para o banco a conta configurada no `.env` (`MERCADOPAGO_*`).
+ *
+ * Roda no boot da API. Só age quando o banco ainda não tem NENHUMA conta e o
+ * servidor tem token: aí a conta do `.env` vira a primeira conta cadastrada e
+ * ativa, e passa a aparecer no painel. Depois disso o painel manda — trocar
+ * a conta ativa lá não depende mais do `.env`, que fica só como reserva.
+ *
+ * Idempotente: com qualquer conta no banco (ou a mesma conta já importada)
+ * não faz nada. Falha (ex.: Mercado Pago fora do ar) não derruba o boot — o
+ * próximo boot tenta de novo.
+ */
+async function importarDoServidor() {
+  const token = config.pagamento.accessToken;
+  if (!token) return null;
+  if ((await db.ContaMercadoPago.count()) > 0) return null;
+
+  const dono = await consultarDono(token);
+  if (dono.mp_user_id && (await db.ContaMercadoPago.findOne({ where: { mp_user_id: dono.mp_user_id } }))) return null;
+
+  const agora = new Date();
+  const conta = await db.ContaMercadoPago.create({
+    apelido: 'Conta principal (importada do servidor)',
+    tipo_pessoa: 'fisica',
+    modo: 'producao',
+    access_token: await cifrar(token),
+    public_key: config.pagamento.publicKey || null,
+    webhook_secret: await cifrar(config.pagamento.webhookSecret),
+    ...dono,
+    ativa: true,
+    verificada_em: agora,
+    ativada_em: agora,
+  });
+
+  await registrarAcao(
+    {},
+    {
+      acao: 'criar',
+      entidade: 'contas_mercadopago',
+      entidadeId: conta.id,
+      depois: { apelido: conta.apelido, mpUserId: conta.mp_user_id, origem: 'importada do .env no boot' },
+      motivo: 'credenciais do servidor trazidas para o painel',
+    }
+  );
+  aposMudar();
+  console.log(`[pagamento] conta do servidor importada para o painel (${dono.mp_email || dono.mp_user_id})`);
+  return paraDto(conta);
+}
+
+module.exports = { listar, criar, editar, testar, ativar, remover, importarDoServidor };
