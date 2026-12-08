@@ -60,6 +60,12 @@ const mensagem = (registro, { usuarioId } = {}) => {
     /* o front alinha o balão por isto e não comparando ids soltos */
     minha: Boolean(usuarioId) && String(registro.remetente_id) === String(usuarioId),
     tipo: registro.tipo,
+    /* mensagem escrita pelo sistema (pagamento confirmado etc.): não tem
+       remetente e o front a desenha à parte. Só o evento e o código do pedido
+       saem daqui, o resto de `metadados` fica no servidor */
+    sistema: registro.tipo === 'sistema',
+    evento: registro.tipo === 'sistema' ? registro.metadados?.evento || null : null,
+    pedidoCodigo: registro.tipo === 'sistema' ? registro.metadados?.codigo || null : null,
     /* mensagem removida some da tela mas não do banco: o registro segue lá
        para a moderação apurar denúncia */
     conteudo: removida ? CONTEUDO_REMOVIDO : registro.conteudo,

@@ -121,4 +121,4 @@ async function criar(anuncio, interessadoId) {
   }
 }
 
-module.exports = { iniciar, existente };
+module.exports = { iniciar, existente, criar };

@@ -8,6 +8,7 @@ const { erros } = require('../../utils/erros');
 const estado = require('./pedido.estado.service');
 const estoque = require('./pedido.estoque');
 const aviso = require('./pedido.aviso');
+const conversaSistema = require('../conversa/conversa.sistema.service');
 const { MP_APROVADO, MP_ESTORNADO, STATUS_COM_PAGAMENTO } = require('./pedido.constants');
 
 /**
@@ -191,6 +192,13 @@ async function sincronizarPagamento(pagamentoId, { origem = 'webhook', pedidoEsp
   if (efeito === 'pago') {
     await estoque.invalidarAnuncio(pedido.anuncio_id);
     await aviso.pago(pedido);
+    /* a conversa com o vendedor abre sozinha, com o aviso do sistema. Falhar
+       aqui não pode desfazer um pagamento já aprovado */
+    try {
+      await conversaSistema.pagamentoConfirmado(pedido);
+    } catch (erro) {
+      console.error('[pedido] falha ao postar a mensagem de pagamento na conversa:', erro.message);
+    }
     await auditoria.registrar(null, {
       acao: 'editar',
       entidade: 'pedidos',

@@ -46,6 +46,7 @@ async function mensagens(contexto, conversaId, { antesDe, limite } = {}) {
       'conversa_id',
       'remetente_id',
       'tipo',
+      'metadados',
       'conteudo',
       'anexo_url',
       'anexo_mime',
