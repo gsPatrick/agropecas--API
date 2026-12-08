@@ -17,9 +17,9 @@ const { FILAS } = require('../definicoes');
  */
 const PROCESSAR_NOTIFICACAO = registrar(
   'pagamento.processarNotificacao',
-  async ({ pagamentoId }) => {
+  async ({ pagamentoId, pedidoId }) => {
     const { sincronizarPagamento } = require('../../features/pedido/pedido.pagamento.service');
-    return sincronizarPagamento(pagamentoId, { origem: 'webhook' });
+    return sincronizarPagamento(pagamentoId, { origem: 'webhook', pedidoId });
   },
   { fila: FILAS.PAGAMENTO.nome }
 );

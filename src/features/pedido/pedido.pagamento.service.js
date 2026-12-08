@@ -9,6 +9,7 @@ const estado = require('./pedido.estado.service');
 const estoque = require('./pedido.estoque');
 const aviso = require('./pedido.aviso');
 const conversaSistema = require('../conversa/conversa.sistema.service');
+const conexaoMp = require('./conexao-mp.service');
 const { MP_APROVADO, MP_ESTORNADO, STATUS_COM_PAGAMENTO } = require('./pedido.constants');
 
 /**
@@ -58,6 +59,9 @@ async function registrarPago(pedido, dados, transacao, origem) {
     transacao,
     origem,
   });
+
+  /* split: o dinheiro já está com o vendedor, não há saldo para repassar */
+  if (pedido.conexao_vendedor_id) return;
 
   await db.Repasse.findOrCreate({
     where: { pedido_id: pedido.id },
@@ -119,8 +123,20 @@ async function aprovadoAposCancelamento(pedido, transacao) {
  *                         pagamento que pertence a outro
  * @returns {{ pedidoId, status, acao }}
  */
-async function sincronizarPagamento(pagamentoId, { origem = 'webhook', pedidoEsperado } = {}) {
-  const dados = await pagamento.consultarPagamento(pagamentoId);
+async function sincronizarPagamento(pagamentoId, { origem = 'webhook', pedidoEsperado, pedidoId: pedidoDica } = {}) {
+  /* pagamento de vendedor (split) só se consulta com o token DELE. O pedido
+     vem do chamador (retorno do checkout) ou da URL do webhook; quando não
+     há dica, a consulta cai nas contas da plataforma, como sempre foi */
+  const idDoPedido = pedidoEsperado || pedidoDica;
+  let credencial = null;
+  if (idDoPedido && UUID.test(idDoPedido)) {
+    const base = await db.Pedido.findByPk(idDoPedido, { attributes: ['id', 'conexao_vendedor_id'] });
+    if (base?.conexao_vendedor_id) {
+      credencial = await conexaoMp.credencial(base.conexao_vendedor_id, { permitirRevogada: true });
+    }
+  }
+
+  const dados = await pagamento.consultarPagamento(pagamentoId, { credencial });
   if (!dados) return { acao: 'pagamento_inexistente' };
 
   const pedidoId = await localizarPedidoId(dados);
@@ -215,7 +231,7 @@ async function sincronizarPagamento(pagamentoId, { origem = 'webhook', pedidoEsp
   if (estornarAgora) {
     /* fora da transação: é chamada externa. O webhook de `refunded` que o
        MP manda em seguida é o que fecha o pedido como `reembolsado` */
-    await pagamento.estornar(dados.id, { idempotencia: `estorno-${dados.id}`, contaId: dados.contaId });
+    await pagamento.estornar(dados.id, { idempotencia: `estorno-${dados.id}`, contaId: dados.contaId, credencial: dados.credencial });
     efeito = 'estornado_sem_estoque';
   }
 

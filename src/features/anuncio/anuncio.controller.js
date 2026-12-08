@@ -12,6 +12,8 @@ const historicoService = require('./anuncio.historico.service');
 const acesso = require('./anuncio.acesso.service');
 const campos = require('./anuncio.campos');
 const mapper = require('./anuncio.mapper');
+const db = require('../../models');
+const conexaoMp = require('../pedido/conexao-mp.service');
 const catchAsync = require('../../utils/catch-async');
 const resposta = require('../../utils/resposta');
 
@@ -90,7 +92,12 @@ const detalhar = catchAsync(async (req, res) => {
      dia para conferir o texto, e isso não é interesse de comprador */
   if (!dono) await metricaService.registrarVisualizacao(req.contexto, anuncio.id);
 
-  resposta.ok(res, anuncio);
+  /* "Comprar" só existe quando o vendedor tem conta do Mercado Pago conectada
+     (o dinheiro cai direto nela). Fora do cache de propósito: conectar ou
+     desconectar tem que valer na hora, não daqui a 60 segundos */
+  const base = await db.Anuncio.findByPk(anuncio.id, { attributes: ['usuario_id'] });
+  const recebem = await conexaoMp.quaisRecebemPeloSite(base ? [String(base.usuario_id)] : []);
+  resposta.ok(res, { ...anuncio, recebePeloSite: Boolean(base) && recebem.has(String(base.usuario_id)) });
 });
 
 const parecidos = catchAsync(async (req, res) => {

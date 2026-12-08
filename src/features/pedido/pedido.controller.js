@@ -5,6 +5,8 @@ const consultaService = require('./pedido.consulta.service');
 const acoesService = require('./pedido.acoes.service');
 const pagamentoService = require('./pedido.pagamento.service');
 const repasseService = require('./pedido.repasse.service');
+const conexaoService = require('./conexao-mp.service');
+const config = require('../../config');
 const mapper = require('./pedido.mapper');
 const pagamento = require('../../providers/pagamento');
 const filas = require('../../filas');
@@ -107,6 +109,8 @@ const salvarChavePix = catchAsync(async (req, res) => {
  * Notificação de outro tópico (merchant_order, a IPN antiga) recebe 200 e é
  * ignorada: recusar faria o MP insistir nela para sempre.
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const webhook = catchAsync(async (req, res) => {
   const tipo = req.body?.type || req.query.type || req.query.topic;
   const dataId = req.query['data.id'] || req.body?.data?.id || req.query.id;
@@ -124,7 +128,7 @@ const webhook = catchAsync(async (req, res) => {
 
   await filas.enfileirar(
     'pagamento.processarNotificacao',
-    { pagamentoId: String(dataId) },
+    { pagamentoId: String(dataId), ...(UUID.test(String(req.query.pedido || '')) ? { pedidoId: String(req.query.pedido) } : {}) },
     /* o MP manda `payment.created` e `payment.updated` quase juntos: a chave
        por pagamento+ação evita processar a mesma notificação duas vezes */
     { chaveUnica: `mp-${dataId}-${req.body?.action || 'notificacao'}-${req.get('x-request-id') || ''}` }
@@ -133,7 +137,40 @@ const webhook = catchAsync(async (req, res) => {
   return res.status(200).json({ sucesso: true, dados: { recebido: true } });
 });
 
+// ─── CONEXÃO DO VENDEDOR COM O MERCADO PAGO (split) ───────────
+
+const conexaoMp = catchAsync(async (req, res) => resposta.ok(res, await conexaoService.situacao(req.contexto.usuarioId)));
+
+const conexaoMpIniciar = catchAsync(async (req, res) =>
+  resposta.ok(res, await conexaoService.iniciar(req.contexto.usuarioId))
+);
+
+const conexaoMpDesconectar = catchAsync(async (req, res) =>
+  resposta.ok(res, await conexaoService.desconectar(req.contexto.usuarioId))
+);
+
+/**
+ * Volta do Mercado Pago (o vendedor chega aqui pelo navegador, sem token de
+ * sessão — quem ele é vem do `state` assinado). Termina sempre num redirect
+ * para o painel, com o resultado na URL.
+ */
+const conexaoMpRetorno = async (req, res) => {
+  const base = `${config.app.webUrl}/painel/receber`;
+  try {
+    if (req.query.error) return res.redirect(`${base}?mp=recusado`);
+    await conexaoService.concluir({ code: req.query.code, state: req.query.state });
+    return res.redirect(`${base}?mp=ok`);
+  } catch (erro) {
+    console.error('[pagamento] falha ao concluir a conexão do vendedor:', erro.message);
+    return res.redirect(`${base}?mp=erro`);
+  }
+};
+
 module.exports = {
+  conexaoMp,
+  conexaoMpIniciar,
+  conexaoMpDesconectar,
+  conexaoMpRetorno,
   checkout,
   compras,
   vendas,

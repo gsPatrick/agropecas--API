@@ -180,6 +180,11 @@ module.exports = {
     /* URL pública que o MP chama. Em dev, um túnel (ngrok); sem ela o
        pedido ainda se resolve pela volta do checkout (`/sincronizar`) */
     webhookUrl: process.env.MERCADOPAGO_WEBHOOK_URL || null,
+    /* aplicação do Mercado Pago (Credenciais de produção): é com ela que o
+       vendedor autoriza a plataforma por OAuth. Sem as duas, o botão
+       "Conectar Mercado Pago" responde 503 */
+    clientId: process.env.MERCADOPAGO_CLIENT_ID || null,
+    clientSecret: process.env.MERCADOPAGO_CLIENT_SECRET || null,
     /* porcentagem, não fração: 10 = 10% */
     comissaoPercentual: Number(process.env.PLATFORM_COMMISSION_PERCENTAGE ?? 10),
     /* quanto tempo a peça fica reservada esperando o pagamento. Curto de

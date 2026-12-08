@@ -43,6 +43,8 @@ module.exports = (sequelize, DataTypes) => {
 
       /* conta do MP que recebeu a cobrança: consulta e estorno usam a mesma */
       conta_mp_id: { type: DataTypes.UUID, allowNull: true },
+      /* split: a conexão do vendedor com que a cobrança foi criada */
+      conexao_vendedor_id: { type: DataTypes.UUID, allowNull: true },
       mp_preferencia_id: { type: DataTypes.STRING(80), allowNull: true },
       mp_pagamento_id: { type: DataTypes.STRING(40), allowNull: true },
       mp_status: { type: DataTypes.STRING(30), allowNull: true },

@@ -54,11 +54,15 @@ function traduzirFalha(erro, operacao) {
 }
 
 /** URL do webhook só se for alcançável: o MP recusa a preferência com localhost */
-function urlNotificacao() {
+function urlNotificacao(pedidoId) {
   const url =
     config.pagamento.webhookUrl ||
     `${config.app.url}${config.app.apiPrefix}/v1/pagamentos/webhook`;
-  return /^https:\/\//.test(url) ? url : undefined;
+  if (!/^https:\/\//.test(url)) return undefined;
+  /* o id do pedido vai na URL para o webhook saber de QUAL vendedor é o
+     pagamento (e com qual token consultá-lo). Não é confiado: o pagamento é
+     reconsultado e a referência externa tem que bater */
+  return pedidoId ? `${url}${url.includes('?') ? '&' : '?'}pedido=${pedidoId}` : url;
 }
 
 /**
@@ -73,8 +77,10 @@ function urlNotificacao() {
  *
  * @returns {{ preferenciaId, checkoutUrl }}
  */
-async function criarCobranca({ pedido, comprador, expiraEm, idempotencia }) {
-  const conta = await exigirConta();
+async function criarCobranca({ pedido, comprador, expiraEm, idempotencia, credencialVendedor }) {
+  /* com `credencialVendedor` a cobrança é criada NA CONTA DO VENDEDOR (split):
+     o dinheiro cai direto nela e a comissão da plataforma vai em `marketplace_fee` */
+  const conta = credencialVendedor || (await exigirConta());
   const preferencia = new Preference(contas.clienteDe(conta));
   const web = config.app.webUrl;
 
@@ -108,7 +114,10 @@ async function criarCobranca({ pedido, comprador, expiraEm, idempotencia }) {
         /* `auto_return` exige back_url https — em dev o comprador clica em
            "voltar ao site" no próprio checkout */
         ...(/^https:\/\//.test(web) ? { auto_return: 'approved' } : {}),
-        notification_url: urlNotificacao(),
+        notification_url: urlNotificacao(credencialVendedor ? pedido.id : undefined),
+        ...(credencialVendedor && Number(pedido.comissao_centavos) > 0
+          ? { marketplace_fee: paraReais(pedido.comissao_centavos) }
+          : {}),
         statement_descriptor: config.pagamento.descricaoFatura,
         payment_methods: {
           excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }],
@@ -122,7 +131,8 @@ async function criarCobranca({ pedido, comprador, expiraEm, idempotencia }) {
 
     return {
       /* a conta que criou a cobrança: consulta e estorno voltam nela */
-      contaId: conta.id,
+      contaId: credencialVendedor ? null : conta.id,
+      conexaoVendedorId: credencialVendedor ? credencialVendedor.id : null,
       preferenciaId: resposta.id,
       /* credencial de teste devolve o mesmo init_point; `sandbox_init_point`
          existe só por compatibilidade e o MP recomenda o principal */
@@ -137,8 +147,8 @@ async function criarCobranca({ pedido, comprador, expiraEm, idempotencia }) {
  * Consulta o pagamento na API — a ÚNICA fonte de verdade sobre status.
  * Nada que chega por webhook ou query string é aceito sem passar por aqui.
  */
-async function consultarPagamento(pagamentoId, { contaId } = {}) {
-  const candidatas = await emOrdemOuFalha({ contaId });
+async function consultarPagamento(pagamentoId, { contaId, credencial } = {}) {
+  const candidatas = credencial ? [credencial] : await emOrdemOuFalha({ contaId });
 
   for (const conta of candidatas) {
     try {
@@ -146,6 +156,7 @@ async function consultarPagamento(pagamentoId, { contaId } = {}) {
       return {
         id: String(dados.id),
         contaId: conta.id,
+        credencial: credencial || null,
         status: dados.status,
         statusDetalhe: dados.status_detail || null,
         metodo: dados.payment_type_id || dados.payment_method_id || null,
@@ -172,10 +183,10 @@ async function emOrdemOuFalha(filtro) {
 }
 
 /** estorno total — o MP devolve ao meio de pagamento original */
-async function estornar(pagamentoId, { idempotencia, contaId } = {}) {
+async function estornar(pagamentoId, { idempotencia, contaId, credencial } = {}) {
   /* o estorno só funciona na conta que recebeu o dinheiro. Sem `contaId`
      (pedido anterior à troca de contas) usa a ativa, como sempre foi */
-  const [conta] = await emOrdemOuFalha({ contaId });
+  const [conta] = credencial ? [credencial] : await emOrdemOuFalha({ contaId });
   const reembolso = new PaymentRefund(contas.clienteDe(conta));
   try {
     const dados = await reembolso.create({

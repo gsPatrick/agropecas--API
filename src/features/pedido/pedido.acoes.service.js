@@ -167,9 +167,14 @@ async function reembolsar(contexto, pedidoId, { motivo }) {
     throw erros.conflito('O repasse desta venda já foi pago ao vendedor. Resolva com o vendedor antes de estornar.');
   }
 
+  const credencial = alvo.conexao_vendedor_id
+    ? await require('./conexao-mp.service').credencial(alvo.conexao_vendedor_id, { permitirRevogada: true })
+    : null;
+
   await pagamento.estornar(alvo.mp_pagamento_id, {
     idempotencia: `estorno-${alvo.mp_pagamento_id}`,
     contaId: alvo.conta_mp_id,
+    credencial,
   });
 
   const { sincronizarPagamento } = require('./pedido.pagamento.service');

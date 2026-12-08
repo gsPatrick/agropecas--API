@@ -38,7 +38,9 @@ const pago = async (pedido) => {
     'venda_paga',
     'Você vendeu uma peça!',
     `Pedido ${pedido.codigo}: "${pedido.titulo}" foi pago. Combine a entrega com o comprador. ` +
-      `Seu saldo de ${reais(pedido.valor_vendedor_centavos)} fica retido até o recebimento ser confirmado.`
+      (pedido.conexao_vendedor_id
+        ? `Os ${reais(pedido.valor_vendedor_centavos)} da venda já estão na sua conta do Mercado Pago.`
+        : `Seu saldo de ${reais(pedido.valor_vendedor_centavos)} fica retido até o recebimento ser confirmado.`)
   );
   await avisar(
     pedido.comprador_id,
@@ -50,7 +52,9 @@ const pago = async (pedido) => {
 };
 
 const entregue = (pedido) =>
-  avisar(
+  pedido.conexao_vendedor_id
+    ? null /* split: o dinheiro já está com o vendedor, não há repasse a liberar */
+    : avisar(
     pedido.vendedor_id,
     pedido,
     'repasse_disponivel',

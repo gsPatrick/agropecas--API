@@ -10,6 +10,7 @@ const { AppError, erros } = require('../../utils/erros');
 const { calcular } = require('./pedido.calculo');
 const estoque = require('./pedido.estoque');
 const estado = require('./pedido.estado.service');
+const conexaoMp = require('./conexao-mp.service');
 const { NEGOCIACOES_COMPRAVEIS } = require('./pedido.constants');
 
 /**
@@ -97,9 +98,19 @@ async function desfazer(pedidoId, motivo) {
 async function iniciar(contexto, { anuncioId, quantidade = 1 }) {
   exigir(contexto, 'pedido.comprar');
 
-  /* falha cedo e com mensagem clara, antes de reservar a peça de alguém */
-  if (!(await pagamento.configurado())) {
-    throw new AppError('Pagamento online indisponível no momento.', 503, 'PAGAMENTO_INDISPONIVEL');
+  /* falha cedo e com mensagem clara, antes de reservar a peça de alguém.
+     O dinheiro cai direto na conta do VENDEDOR (split): sem conta do
+     Mercado Pago conectada, não há como receber pelo site */
+  const anuncioBase = await db.Anuncio.findByPk(anuncioId, { attributes: ['id', 'usuario_id'] });
+  if (!anuncioBase) throw erros.naoEncontrado('Anúncio');
+
+  const credencialVendedor = await conexaoMp.credencialDoVendedor(anuncioBase.usuario_id);
+  if (!credencialVendedor) {
+    throw new AppError(
+      'Este vendedor ainda não recebe pelo site. Fale com ele pelo WhatsApp ou pelo chat.',
+      422,
+      'VENDEDOR_SEM_MP'
+    );
   }
 
   const existente = await pedidoEmAberto(contexto, anuncioId);
@@ -168,6 +179,7 @@ async function iniciar(contexto, { anuncioId, quantidade = 1 }) {
       expiraEm: reservadoAte,
       /* o id do pedido como chave: retentativa da SDK não cria duas preferências */
       idempotencia: `pedido-${pedido.id}`,
+      credencialVendedor,
     });
   } catch (erro) {
     await desfazer(pedido.id, 'falha ao criar a cobrança no Mercado Pago');
@@ -177,6 +189,7 @@ async function iniciar(contexto, { anuncioId, quantidade = 1 }) {
 
   await pedido.update({
     conta_mp_id: cobranca.contaId,
+    conexao_vendedor_id: cobranca.conexaoVendedorId,
     mp_preferencia_id: cobranca.preferenciaId,
     checkout_url: cobranca.checkoutUrl,
   });

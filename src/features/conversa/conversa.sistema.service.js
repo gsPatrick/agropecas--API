@@ -96,7 +96,9 @@ async function pagamentoConfirmado(pedido) {
     conteudo:
       `Pagamento confirmado. Pedido ${pedido.codigo}: "${pedido.titulo}", ` +
       `${pedido.quantidade} un., total de ${reais(pedido.valor_total_centavos)}.\n` +
-      'O valor fica protegido pela AgroPeças MT até o comprador confirmar o recebimento. ' +
+      (pedido.conexao_vendedor_id
+        ? 'O valor já foi enviado ao vendedor pelo Mercado Pago. '
+        : 'O valor fica protegido pela AgroPeças MT até o comprador confirmar o recebimento. ') +
       'Combinem por aqui a retirada ou a entrega.',
     metadados: { evento: 'pagamento_confirmado', pedidoId: pedido.id, codigo: pedido.codigo },
   });
