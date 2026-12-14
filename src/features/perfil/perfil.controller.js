@@ -3,6 +3,7 @@
 const consultaService = require('./perfil.consulta.service');
 const listagemService = require('./perfil.listagem.service');
 const edicaoService = require('./perfil.edicao.service');
+const vendedorService = require('./perfil.vendedor.service');
 const verificacaoService = require('./perfil.verificacao.service');
 const horarioService = require('./perfil.horario.service');
 const vinculoService = require('./perfil.vinculo.service');
@@ -85,6 +86,15 @@ const atualizarMeu = catchAsync(async (req, res) => {
        o campo não pertence a este tipo de perfil e o front consegue dizer isso */
     camposIgnorados: ignorados,
   });
+});
+
+/** quem só compra passa a anunciar */
+const virarVendedor = catchAsync(async (req, res) => {
+  const perfil = await carregarMeu(req);
+  await vendedorService.virarVendedor(perfil, req.body, req.contexto);
+
+  const atualizado = await consultaService.porId(perfil.id);
+  resposta.ok(res, mapper.privado(atualizado, { comDocumento: true }));
 });
 
 // ─── perfil de terceiro (Admin) ─────────────────────────────────
@@ -194,6 +204,7 @@ module.exports = {
   ver,
   verMeu,
   atualizarMeu,
+  virarVendedor,
   atualizarPorId,
   removerPorId,
   verificar,

@@ -50,6 +50,16 @@ router.patch(
   controller.atualizarMeu
 );
 
+/* antes de `/meu/:colecao`, que também casaria com este caminho */
+router.post(
+  '/meu/vender',
+  rateLimit.escrita(),
+  validar(esquemas.virarVendedor),
+  autenticar,
+  autorizar('perfil.editar'),
+  controller.virarVendedor
+);
+
 // horários de atendimento (loja e prestador)
 router.get('/meu/horarios', autenticar, autorizar('perfil.ler'), controller.listarHorarios);
 

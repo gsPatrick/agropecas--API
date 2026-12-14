@@ -163,6 +163,10 @@ const definirHorarios = esquema({
     .max(7, 'A semana tem sete dias.'),
 });
 
+const virarVendedor = esquema({
+  tipo: campos.umDe(['produtor', 'loja', 'prestador']).obrigatorio('Escolha o tipo de conta.'),
+});
+
 const identificador = esquema({ id: campos.uuid().obrigatorio('Identificador inválido.') });
 
 const slugParam = esquema({
@@ -245,6 +249,7 @@ const listagem = esquema({
 module.exports = {
   enderecoCampos,
   atualizar,
+  virarVendedor,
   definirHorarios,
   definirColecao,
   vincular,
