@@ -74,6 +74,7 @@ const TTL = {
 /** colunas trazidas na LISTAGEM — `descricao` (TEXT) fica de fora de propósito */
 const CAMPOS_LISTA = [
   'id',
+  'quantidade',
   'codigo',
   'slug',
   'tipo',

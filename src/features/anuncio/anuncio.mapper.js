@@ -199,6 +199,7 @@ const resumo = (registro) => {
     aceitaTroca: registro.aceita_troca,
     moeda: registro.moeda,
     status: registro.status,
+    quantidade: registro.quantidade,
     uf: registro.uf,
     municipio: municipio(registro.municipio),
     precisaoLocalizacao: registro.precisao_localizacao,
