@@ -21,9 +21,39 @@ const visao = (conexao) =>
 
 const doUsuario = (usuarioId) => db.ConexaoMpVendedor.findOne({ where: { usuario_id: usuarioId } });
 
+/**
+ * Dados públicos da conta do Mercado Pago (apelido, nome, e-mail), para o
+ * painel mostrar COM QUAL conta o vendedor está conectado. Se o MP não
+ * responder, a tela segue sem esses detalhes — nunca derruba a situação.
+ */
+async function dadosDaConta(conexao) {
+  try {
+    const cred = await credencial(conexao);
+    if (!cred) return null;
+    const resposta = await fetch('https://api.mercadopago.com/users/me', {
+      headers: { Authorization: `Bearer ${cred.accessToken}`, Accept: 'application/json' },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!resposta.ok) return null;
+    const d = await resposta.json();
+    const nome = [d.first_name, d.last_name].filter(Boolean).join(' ').trim();
+    return {
+      apelido: d.nickname || null,
+      nome: nome || null,
+      email: d.email || null,
+      pais: d.site_id || null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** o que o painel mostra: só se há conexão, nunca token */
 async function situacao(usuarioId) {
-  return { ...visao(await doUsuario(usuarioId)), disponivel: oauth.configurado() };
+  const conexao = await doUsuario(usuarioId);
+  const base = visao(conexao);
+  if (base.conectado) base.conta = await dadosDaConta(conexao);
+  return { ...base, disponivel: oauth.configurado() };
 }
 
 /** endereço do Mercado Pago para onde o front manda o vendedor */
