@@ -56,6 +56,22 @@ async function situacao(usuarioId) {
   return { ...base, disponivel: oauth.configurado() };
 }
 
+/**
+ * Anunciar exige a conta do Mercado Pago conectada: sem ela o anúncio não
+ * tem como ser comprado pelo site. Enquanto a plataforma não tem o OAuth
+ * configurado, não há o que exigir.
+ */
+async function exigirConexao(usuarioId) {
+  if (!oauth.configurado()) return;
+  const conexao = await doUsuario(usuarioId);
+  if (conexao?.status === 'ativa') return;
+  throw new AppError(
+    'Conecte sua conta do Mercado Pago para anunciar. É em Painel → Receber pagamentos.',
+    422,
+    'MP_CONEXAO_OBRIGATORIA'
+  );
+}
+
 /** endereço do Mercado Pago para onde o front manda o vendedor */
 async function iniciar(usuarioId) {
   return { url: oauth.urlAutorizacao(usuarioId) };
@@ -146,4 +162,4 @@ async function quaisRecebemPeloSite(vendedorIds) {
   return new Set(linhas.map((l) => String(l.usuario_id)));
 }
 
-module.exports = { situacao, iniciar, concluir, desconectar, credencial, credencialDoVendedor, quaisRecebemPeloSite };
+module.exports = { exigirConexao, situacao, iniciar, concluir, desconectar, credencial, credencialDoVendedor, quaisRecebemPeloSite };

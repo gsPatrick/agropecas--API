@@ -1,5 +1,6 @@
 'use strict';
 
+const conexaoMp = require('../pedido/conexao-mp.service');
 const db = require('../../models');
 const filas = require('../../filas');
 const { exigir } = require('../../rbac');
@@ -61,6 +62,9 @@ async function criar(contexto, dados) {
 
   const { usuarioId, perfilId, emNomeDe, municipioIdDoPerfil, ufDoPerfil } =
     await resolverDono(contexto, dados);
+  /* quem anuncia por conta própria precisa estar conectado; o Admin que
+     cadastra em nome de outra pessoa não é barrado */
+  if (!emNomeDe) await conexaoMp.exigirConexao(usuarioId);
   const codigo = await campos.gerarCodigo();
 
   /**

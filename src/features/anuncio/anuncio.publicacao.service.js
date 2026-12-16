@@ -1,5 +1,6 @@
 'use strict';
 
+const conexaoMp = require('../pedido/conexao-mp.service');
 const db = require('../../models');
 const filas = require('../../filas');
 const { erros } = require('../../utils/erros');
@@ -53,6 +54,7 @@ async function conferirCompletude(anuncio) {
 async function publicar(contexto, id) {
   const anuncio = await acesso.paraAcao(contexto, id, 'anuncio.publicar');
   const para = garantirTransicao('publicar', anuncio);
+  if (anuncio.usuario_id === contexto.usuarioId) await conexaoMp.exigirConexao(anuncio.usuario_id);
 
   await conferirCompletude(anuncio);
   /* a quota é do DONO do anúncio, não de quem clicou: o Admin publicando em
